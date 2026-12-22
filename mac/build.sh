@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=$(cat VERSION); export MACOSX_DEPLOYMENT_TARGET=12.0
-PM3_TAG=v4.23346; PM3_SHA=dc0110c29d320e04b37ea436ee2924901407ae72; LZ4_TAG=v1.10.0
+PM3_TAG=v4.23346; PM3_SHA=dc0110c29d320e04b37ea436ee2924901407ae72; LZ4_TAG=v1.10.0; LZ4_SHA=ebb370ca83af193212df4dcbadcc5d87bc0de2f0
 CACHE="${CACHE:-$HOME/Library/Caches/ams-tag-writer-build}"; mkdir -p "$CACHE"
 [ "$(uname -m)" = arm64 ] || { echo "Build this on an Apple silicon Mac."; exit 1; }
 
@@ -14,6 +14,7 @@ PM3="$CACHE/proxmark3/client/proxmark3"
 [ "$(git -C "$CACHE/proxmark3" rev-parse HEAD)" = $PM3_SHA ] || { echo "The Proxmark source is not the pinned version."; exit 1; }
 if [ ! -x "$PM3" ]; then
   [ -d "$CACHE/lz4" ] || git clone -q --depth 1 --branch $LZ4_TAG https://github.com/lz4/lz4.git "$CACHE/lz4"
+  [ "$(git -C "$CACHE/lz4" rev-parse HEAD)" = $LZ4_SHA ] || { echo "The lz4 source is not the pinned version."; exit 1; }
   make -s -C "$CACHE/lz4/lib" liblz4.a; mkdir -p "$CACHE/static"; cp "$CACHE/lz4/lib/liblz4.a" "$CACHE/lz4/lib/"lz4*.h "$CACHE/static/"
   # USE_BREW=0: nothing outside the app may be linked
   PKG_CONFIG_LIBDIR=/nonexistent CPATH="$CACHE/static" LIBRARY_PATH="$CACHE/static" make -C "$CACHE/proxmark3" client \
@@ -24,7 +25,7 @@ if otool -L "$PM3" | tail -n +2 | grep -vE '^\s+(/usr/lib|/System)/'; then echo 
 
 # The app. uv's Python runs on older macOS versions too.
 rm -rf build dist
-uv run --no-project --python-preference only-managed --python 3.12 --with pyinstaller==6.16.0 --with paho-mqtt==2.1.0 --with pywebview==6.2.1 \
+uv run --no-project --exclude-newer 2026-12-22 --python-preference only-managed --python 3.12 --with pyinstaller==6.16.0 --with paho-mqtt==2.1.0 --with pywebview==6.2.1 \
   pyinstaller --noconfirm --log-level WARN --windowed --name "AMS Tag Writer" --icon "$PWD/mac/icon.icns" --osx-bundle-identifier io.github.volksrat71.ams-tag-writer \
   --specpath build --paths "$PWD" --hidden-import paho.mqtt.client --add-data "$PWD/index.html:." --add-data "$PWD/ams.py:." --add-data "$PWD/write_tag.py:." \
   --add-data "$PWD/spool-model/spool.bin:spool-model" mac/window.py
