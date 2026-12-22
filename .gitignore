@@ -2,6 +2,7 @@
 /*
 !/.gitignore
 !/README.md
+!/LICENSE
 !/app.py
 !/ams.py
 !/write_tag.py

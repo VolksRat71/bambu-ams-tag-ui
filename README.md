@@ -40,4 +40,11 @@ The app only listens on your own computer. Your printer's IP address and serial 
 - Chip writing: [Proxmark3, Iceman fork](https://github.com/RfidResearchGroup/proxmark3).
 - Spool model: [Overture 1KG Cardboard Spool](https://www.printables.com/model/1114294-overture-1kg-cardboard-spool) by DesignMeSilly, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), adapted. No commercial use.
 
+## License
+
+The code is [MIT](LICENSE). Two things in this repo are not covered by it:
+
+- **Spool model** (`docs/spool.bin` and `spool-model/spool.bin`): CC BY-NC 4.0, so credit DesignMeSilly and no commercial use.
+- **Color list** (`docs/catalog.json`): made from the GPL-3.0 tag library, so that project's terms apply.
+
 This is a hobby project. It isn't made or endorsed by Bambu Lab.
