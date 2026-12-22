@@ -11,6 +11,7 @@ FAQ=[('Can the Bambu AMS recognize third-party filament?','Yes, if the spool car
 ('Where does the RFID tag go on the spool?','The center of the chip sits 56 mm from the center of the hole. On a spool with a 55 mm hole and a 25 mm chip, that leaves a 16 mm gap between the hole and the chip.'),
 ('Do I need a tag on both sides?','Only if you want to use any slot. Slots 1 and 3 read the right side of the spool, and slots 2 and 4 read the left.'),
 ('Can I make a tag with a custom color?','No. Bambu signs the data on its tags, so only exact copies work.'),
+('Does it work on Windows or Linux?','Not yet. This guide works in any browser, but the app that writes the chips needs a Mac.'),
 ('Do I need a Proxmark3?','For this app, yes. A Proxmark3 Easy with Iceman firmware is what it was built and tested with.')]
 def r(a,b):
     global s
@@ -18,6 +19,7 @@ def r(a,b):
 r('const WEB=false','const WEB=true')
 i=s.index('<meta name="description"'); j=s.index('</title>')+8; s=s[:i]+HEAD+s[j:]
 r('<h1>AMS Tag Writer</h1>',f'<h1>RFID tags for any filament in a Bambu Lab AMS</h1>')
+r('You buy it once.</p>','You buy it once.</p><p class="card" style="margin-top:14px"><b>You also need a Mac.</b> The app that writes the chips does not run on Windows or Linux yet, so check this before you buy anything.</p>')
 r('</div><div id="foot">','<aside style="margin-top:44px;border-top:1px solid var(--line)"><h2 style="font-size:24px">Common questions</h2>'+''.join(f'<h3 style="margin-top:18px">{q}</h3><p>{a}</p>' for q,a in FAQ)+f'<p class="dim" style="margin-top:24px">Free and open source: <a href="{REPO}">see the code on GitHub</a>. Not made or endorsed by Bambu Lab.</p></aside></div><div id="foot">')
 open(D+'/index.html','w').write(s)
 json.dump([{k:v for k,v in c.items() if k!='dirs'} for c in app.CAT],open(D+'/catalog.json','w'),separators=(',',':'))
