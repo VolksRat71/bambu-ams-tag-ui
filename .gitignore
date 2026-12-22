@@ -10,7 +10,8 @@
 !/build_site.py
 !/index.html
 !/install.sh
-!/AMS Tag Writer.command
+!/mac/
+__pycache__/
 !/docs/
 !/spool-model/
 /spool-model/*.3mf

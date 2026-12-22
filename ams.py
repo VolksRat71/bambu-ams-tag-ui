@@ -41,6 +41,8 @@ try:
     c.connect(IP, 8883)
 except ssl.SSLCertVerificationError:
     sys.exit("printer certificate doesn't match the pinned one; not sending the access code. Only if you reset or repaired it yourself: delete ~/.config/p1s/p1s_cert.pem and connect again.")
+except OSError as e:
+    sys.exit("macOS is blocking the app from your network. Turn on AMS Tag Writer in System Settings, Privacy & Security, Local Network." if e.errno == 65 else "could not reach the printer. Check that it is on, and on the same network.")
 c.loop_start()
 t = time.time()
 while not ("gcode_state" in got and "ams" in got) and time.time() - t < 15:

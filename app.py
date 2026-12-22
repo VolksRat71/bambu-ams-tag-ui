@@ -87,7 +87,7 @@ class S(BaseHTTPRequestHandler):
             if self.path=='/printer':
                 try: printer(q); return self.send(200,{})
                 except WrongPrinter as e: return self.send(409,dict(error=str(e)))
-                except OSError: return self.send(502,dict(error='Could not reach the printer at that address, or save the code.'))
+                except OSError as e: return self.send(502,dict(error='macOS is blocking the app from your network. Turn on AMS Tag Writer in System Settings, Privacy & Security, Local Network.' if e.errno==65 else 'Could not reach the printer at that address, or save the code.'))
             with LOCK:
                 if self.path!='/write': return self.send(404,{})
                 if JOB['running']: return self.send(409,dict(error='Already writing'))

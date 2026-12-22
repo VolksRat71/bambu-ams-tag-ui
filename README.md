@@ -18,13 +18,15 @@ cd ~/bambu-ams-tag-ui
 ./install.sh
 ```
 
-Then open `AMS Tag Writer.command`. The page opens at http://127.0.0.1:8737.
+Then open **AMS Tag Writer** from Applications or Spotlight. If your account can't change the main Applications folder, the installer uses the one in your home folder.
+
+The first time, let it use your local network so it can reach the printer. Keep the `bambu-ams-tag-ui` folder where it is, since the app runs from it.
 
 ## Good to know
 
 - Bambu signs its tags, so only exact copies of real tags work. You can't make custom colors.
 - Each AMS slot reads one side of the spool: slots 1 and 3 the right, 2 and 4 the left. Two chips cover every slot.
-- Tested on a P1S with one AMS. Chips have been read in slots 1 and 4 so far.
+- Tested on a P1S with one AMS. All four slots have read chips written with this app.
 - The type you choose sets the slicer's filament settings, so match it to what is really on the spool.
 
 ## Privacy
