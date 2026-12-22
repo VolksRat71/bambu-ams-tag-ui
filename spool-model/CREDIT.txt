@@ -1,0 +1,4 @@
+"Overture 1KG Cardboard Spool" by DesignMeSilly
+https://www.printables.com/model/1114294-overture-1kg-cardboard-spool
+License: CC BY-NC 4.0, https://creativecommons.org/licenses/by-nc/4.0/ (credit required, no commercial use)
+Changed: converted to spool.bin; filament, chips and the gap marker are drawn on top.

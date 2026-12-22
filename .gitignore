@@ -1,0 +1,16 @@
+# Everything is ignored unless listed, so local spool lists and tag data never get published.
+/*
+!/.gitignore
+!/README.md
+!/app.py
+!/ams.py
+!/write_tag.py
+!/test_tags.py
+!/build_site.py
+!/index.html
+!/install.sh
+!/AMS Tag Writer.command
+!/docs/
+!/spool-model/
+/spool-model/*.3mf
+.DS_Store
