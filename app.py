@@ -1,14 +1,32 @@
 """AMS tag writer: http://127.0.0.1:8737 . Local page over write_tag.py and the Bambu tag library."""
-import collections,glob,ipaddress,json,os,re,ssl,subprocess,sys,threading,time,webbrowser
+import collections,glob,ipaddress,json,os,re,shutil,ssl,subprocess,sys,tarfile,tempfile,threading,time,webbrowser
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
-H=os.path.dirname(os.path.abspath(__file__)); PORT=int(os.environ.get('AMS_PORT',8737)); STATE=os.environ.get('AMS_STATE',H+'/spools.json')
+H=os.path.dirname(os.path.abspath(__file__)); PORT=int(os.environ.get('AMS_PORT',8737))
+FROZEN=getattr(sys,'frozen',False)  # the downloaded app: its own folder is read-only, so data lives in Application Support
+DATA=os.path.expanduser('~/Library/Application Support/AMS Tag Writer') if FROZEN else H
+STATE=os.environ.get('AMS_STATE',DATA+'/spools.json'); LIB=os.environ.get('AMS_LIB',DATA+'/library')
+TAGS='https://codeload.github.com/queengooborg/Bambu-Lab-RFID-Library/tar.gz/d27781108dc077a0a47cf633babe89f0593a027c'  # the version this app was tested with
+def child(script,*a): return [sys.executable,'--run',script,*a] if FROZEN else [sys.executable,'-I',f'{H}/{script}.py',*a]
+def get_library():
+    """Download the tag data once. Only the tag files are unpacked, each to a path built here."""
+    os.makedirs(DATA,exist_ok=True); part=tempfile.mkdtemp(prefix='library.part-',dir=os.path.dirname(LIB))
+    try:
+        subprocess.run(['curl','-fsSL','--retry','2','--connect-timeout','20','--proto','=https','--proto-redir','=https','-o',part+'/t.tgz',TAGS],check=True,capture_output=True)
+        with tarfile.open(part+'/t.tgz') as t:
+            for m in t:
+                p=m.name.split('/')[1:]
+                if not m.isfile() or '..' in p or not (len(p)==5 and re.fullmatch('hf-mf-[0-9A-Fa-f]{8}-(dump|key)[.]bin',p[4]) and m.size<=4096 or p==['LICENSE']): continue
+                o=os.path.join(part,'library',*p); os.makedirs(os.path.dirname(o),exist_ok=True); open(o,'wb').write(t.extractfile(m).read())
+        if not glob.glob(part+'/library/*/*/*/*/*-dump.bin'): raise OSError('the download had no tags in it')
+        shutil.rmtree(LIB,ignore_errors=True); os.rename(part+'/library',LIB)
+    finally: shutil.rmtree(part,ignore_errors=True)
 def valid(d,k):
     return len(d)==1024 and len(k)==192 and d[0]^d[1]^d[2]^d[3]==d[4] and d[5:8].hex()=='080400' and all(
         d[s*64+54:s*64+58].hex()=='87878769' and d[s*64+48:s*64+54]==k[s*6:s*6+6] and d[s*64+58:s*64+64]==k[96+s*6:102+s*6] for s in range(16)) and all(
         any(d[b*16:b*16+16]) for b in range(42,63) if b%4!=3)
 def load():
     C=collections.defaultdict(list)
-    for p in sorted(glob.glob(H+'/library/*/*/*/*/hf-mf-*-dump.bin')):
+    for p in sorted(glob.glob(glob.escape(LIB)+'/*/*/*/*/hf-mf-*-dump.bin')):
         try: d=open(p,'rb').read(); k=open(p.replace('-dump.bin','-key.bin'),'rb').read()
         except OSError: continue
         if not valid(d,k): continue
@@ -23,7 +41,7 @@ def load():
 CFG=os.path.expanduser('~/.config/p1s')
 def ams():
     if not os.path.exists(CFG+'/printer.json'): return dict(setup=True,error='Add your printer first.')
-    try: p=subprocess.run([sys.executable,'-I',H+'/ams.py'],capture_output=True,text=True,timeout=30)
+    try: p=subprocess.run(child('ams'),capture_output=True,text=True,timeout=30)
     except (OSError,subprocess.TimeoutExpired) as e: return dict(error=f'Could not check the printer: {type(e).__name__}')
     if p.returncode: return dict(error=(p.stderr.strip().splitlines() or ['Printer check failed'])[-1])
     return dict(slots=json.loads(p.stdout.splitlines()[-1]))
@@ -54,13 +72,13 @@ def took(sp,uid):  # the chip is being erased now, so its old spool has one less
     sp.update(reuse=uid,unfinished=True)
     old=next((s for s in SPOOLS if s['uid']==uid),None)
     if old:
-        old['sides']=max(0,old['sides']-1)
+        old['sides']=max(0,old['sides']-1); old['need']=min(old.get('need',2),old['sides'])  # don't offer to refill a spool its chip was taken from
         if not old['sides'] and not old['unfinished']: SPOOLS.remove(old)
     save()
 def work(sp,reuse=None):
     last=''; reuse=reuse or sp.get('reuse'); held=None
     try:
-        p=subprocess.Popen([sys.executable,'-I',H+'/write_tag.py',sp['dir'],*([tag(reuse)[1]] if reuse else [])],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+        p=subprocess.Popen(child('write_tag',tag(sp['uid'])[1],*([tag(reuse)[1]] if reuse else [])),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
         for l in p.stdout:
             last=l.strip() or last; JOB['lines'].append(l.strip())
             if l.startswith('reusing '):
@@ -110,10 +128,10 @@ class S(BaseHTTPRequestHandler):
                 if reuse is not None and not (isinstance(reuse,str) and tag(reuse)): raise ValueError
                 if 'spool' in q: sp=next(s for s in SPOOLS if s['id']==q['spool'])
                 else:
-                    i=q['color']; assert isinstance(i,int) and 0<=i<len(CAT)
+                    i=q['color']; n=q.get('need',2); assert type(i) is int and 0<=i<len(CAT) and n in (1,2)
                     c=CAT[i]; used={s['uid'] for s in SPOOLS}; free=[d for d in c['dirs'] if os.path.basename(d) not in used]
                     if not free: return self.send(409,dict(error='Every tag for this color is already used. Add a side to an existing spool instead.'))
-                    sp=dict(id=time.time_ns()//1000000,dir=free[0],uid=os.path.basename(free[0]),type=c['type'],name=c['name'],hex=c['hex'],hex2=c['hex2'],sides=0,unfinished=False); SPOOLS.append(sp)
+                    sp=dict(id=time.time_ns()//1000000,uid=os.path.basename(free[0]),type=c['type'],name=c['name'],hex=c['hex'],hex2=c['hex2'],sides=0,need=n,unfinished=False); SPOOLS.append(sp)
                 JOB.update(running=True,lines=[],result='',held=None,spool=sp['id']); save()
             threading.Thread(target=work,args=(sp,reuse)).start(); self.send(200,dict(spool=sp['id']))
         except (ValueError,KeyError,StopIteration,AssertionError,TypeError,AttributeError): self.send(400,dict(error='Bad request'))

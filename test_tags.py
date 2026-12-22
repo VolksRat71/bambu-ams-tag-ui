@@ -60,20 +60,21 @@ try:
         except OSError: time.sleep(.1)
     i=next(n for n,c in enumerate(cat) if c['name']=='Beige' and c['type']=='PLA Basic')
     chip(); s=run({'color':i}); assert s['job']['result']=='PASS',s; a=s['spools'][0]; assert a['sides']==1,s
-    dump=open(f"{a['dir']}/hf-mf-{a['uid']}-dump.bin",'rb').read().hex().upper(); assert ''.join(json.load(open(CH))['m'])==dump
+    import app; full=lambda s:open(f"{app.tag(s['uid'])[1]}/hf-mf-{s['uid']}-dump.bin",'rb').read().hex().upper(); dump=full(a); assert ''.join(json.load(open(CH))['m'])==dump
     s=run({'spool':a['id']}); assert s['job']['result']=='ALREADY' and s['spools'][0]['sides']==1,s   # same chip left on
     s=run({'color':i}); assert 'already holds PLA Basic Beige' in s['job']['result'] and len(s['spools'])==1,s           # never overwrite a finished chip
     chip('55667788'); s=run({'spool':a['id']}); assert s['spools'][0]['sides']==2; assert ''.join(json.load(open(CH))['m'])==dump
     chip('99AABBCC'); s=run({'color':i}); assert s['spools'][0]['uid']!=a['uid']                       # new spool, new ID
     # reuse: a finished Beige chip becomes another filament, and Beige loses one chip
-    mem=lambda:''.join(json.load(open(CH))['m']); full=lambda s:open(f"{s['dir']}/hf-mf-{s['uid']}-dump.bin",'rb').read().hex().upper()
+    mem=lambda:''.join(json.load(open(CH))['m'])
     def setchip(**k): c=json.load(open(CH)); c.update(k); json.dump(c,open(CH,'w'))
     def put(s,**k): x=full(s); setchip(m=[x[n:n+32] for n in range(0,2048,32)],**k)
     get=lambda s,id:next((p for p in s['spools'] if p['id']==id),None)
     g=next(n for n,c in enumerate(cat) if c['name']=='Black' and c['type']=='ASA')
+    assert a['need']==2 and req('/write',{'color':g,'need':3})[0]==400
     put(a); s=run({'color':g}); assert s['job']['held']==a['uid'] and 'already holds PLA Basic Beige' in s['job']['result'] and mem()==full(a) and len(s['spools'])==2,s
     s=run({'color':g,'reuse':a['uid']}); assert s['job']['result']=='PASS',s; n=s['spools'][0]
-    assert n['type']=='ASA' and n['sides']==1 and 'reuse' not in n and get(s,a['id'])['sides']==1 and mem()==full(n),s
+    assert n['type']=='ASA' and n['sides']==1 and 'reuse' not in n and get(s,a['id'])['sides']==get(s,a['id'])['need']==1 and mem()==full(n),s
     put(a,cuid=False); s=run({'spool':n['id'],'reuse':a['uid']})                                       # a real Bambu tag is put back as it was
     assert 'left as it was' in s['job']['result'] and mem()==full(a) and get(s,a['id'])['sides']==1 and get(s,n['id'])['sides']==1,s
     put(a,cuid=True); c=json.load(open(CH)); f=c['m'][7]                                                # interrupted: some sectors blank, one open, the rest still locked

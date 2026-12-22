@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stands in for Homebrew's pm3 command inside the app: finds the Proxmark and runs the program next to this file.
+for p in /dev/tty.usbmodemiceman* /dev/tty.usbmodem*; do [ -e "$p" ] && exec "$(dirname "$0")/proxmark3" "$p" "$@"; done
+echo "Proxmark not found"; exit 1

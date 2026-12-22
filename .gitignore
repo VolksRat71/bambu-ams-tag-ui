@@ -11,6 +11,7 @@
 !/index.html
 !/install.sh
 !/mac/
+!/VERSION
 __pycache__/
 !/docs/
 !/spool-model/

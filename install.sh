@@ -3,7 +3,6 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-LIB=d27781108dc077a0a47cf633babe89f0593a027c # tag library version this app was tested with
 [ "$(uname)" = Darwin ] || { echo "This app only works on a Mac for now."; exit 1; }
 command -v brew >/dev/null || { echo "Install Homebrew first: https://brew.sh"; exit 1; }
 command -v pm3 >/dev/null || { echo "Installing the Proxmark software..."; brew install rfidresearchgroup/proxmark3/proxmark3; }
@@ -12,13 +11,9 @@ new || { echo "Installing Python..."; brew install python; hash -r; }
 new || { echo "Python 3.10 or newer is needed."; exit 1; }
 [ -x .venv/bin/python ] || python3 -m venv .venv
 .venv/bin/python -m pip install -q --disable-pip-version-check paho-mqtt==2.1.0 pywebview==6.2.1
-if [ ! -f library/README.md ]; then
-  echo "Downloading the tag library (about 300 MB on disk)..."
-  rm -rf library.part
-  git init -q library.part
-  git -C library.part fetch -q --depth 1 https://github.com/queengooborg/Bambu-Lab-RFID-Library.git "$LIB"
-  git -C library.part checkout -q FETCH_HEAD
-  mv library.part library
+if ! ls -d library/*/*/*/* >/dev/null 2>&1; then
+  echo "Downloading the tag library (about 30 MB)..."
+  .venv/bin/python -c 'import app; app.get_library()'
 fi
 # A real Mac app, so Finder, Spotlight and Launchpad list it. It runs the code in this folder.
 APPS="${APPS:-/Applications}"; [ -w "$APPS" ] || { APPS="$HOME/Applications"; mkdir -p "$APPS"; }

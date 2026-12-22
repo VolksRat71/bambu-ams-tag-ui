@@ -11,7 +11,8 @@ FAQ=[('Can the Bambu AMS recognize third-party filament?','Yes, if the spool car
 ('Where does the RFID tag go on the spool?','The center of the chip sits 56 mm from the center of the hole. On a spool with a 55 mm hole and a 25 mm chip, that leaves a 16 mm gap between the hole and the chip.'),
 ('Do I need a tag on both sides?','Only if you want to use any slot. Slots 1 and 3 read the right side of the spool, and slots 2 and 4 read the left.'),
 ('Can I make a tag with a custom color?','No. Bambu signs the data on its tags, so only exact copies work.'),
-('Does it work on Windows or Linux?','Not yet. This guide works in any browser, but the app that writes the chips needs a Mac.'),
+('Does it work on Windows or Linux?','Not yet. This guide works in any browser, but the app that writes the chips needs a Mac with an M1 chip or newer.'),
+('Can I reuse a chip on a different spool?','Yes, if you wrote it yourself. The app erases it and writes the new filament. Real Bambu tags cannot be changed.'),
 ('Do I need a Proxmark3?','For this app, yes. A Proxmark3 Easy with Iceman firmware is what it was built and tested with.')]
 def r(a,b):
     global s
