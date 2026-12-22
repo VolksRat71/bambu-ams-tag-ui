@@ -48,24 +48,36 @@ except FileNotFoundError: SPOOLS=[]
 def save():
     with open(STATE+'.tmp','w') as f: json.dump(SPOOLS,f,indent=1)
     os.replace(STATE+'.tmp',STATE)
-def work(sp):
-    last=''
+def tag(uid): return next(((c,d) for c in CAT for d in c['dirs'] if os.path.basename(d)==uid),None)
+def took(sp,uid):  # the chip is being erased now, so its old spool has one less
+    if sp.get('reuse')==uid: return  # counted before the last try was interrupted
+    sp.update(reuse=uid,unfinished=True)
+    old=next((s for s in SPOOLS if s['uid']==uid),None)
+    if old:
+        old['sides']=max(0,old['sides']-1)
+        if not old['sides'] and not old['unfinished']: SPOOLS.remove(old)
+    save()
+def work(sp,reuse=None):
+    last=''; reuse=reuse or sp.get('reuse'); held=None
     try:
-        p=subprocess.Popen([sys.executable,'-I',H+'/write_tag.py',sp['dir']],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
-        for l in p.stdout: last=l.strip() or last; JOB['lines'].append(l.strip())
+        p=subprocess.Popen([sys.executable,'-I',H+'/write_tag.py',sp['dir'],*([tag(reuse)[1]] if reuse else [])],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+        for l in p.stdout:
+            last=l.strip() or last; JOB['lines'].append(l.strip())
+            if l.startswith('reusing '):
+                with LOCK: took(sp,reuse)
         p.wait()
     except Exception as e: last=f'STOP: {e}'
-    if last.startswith('STOP: chip is already used'):  # name the filament if this is a known tag
-        uid=next((l.split()[1] for l in JOB['lines'] if re.fullmatch('tag [0-9A-F]{8}',l)),None)
-        for d in glob.glob(f'{H}/library/*/*/*/{uid}'): last='STOP: this chip already holds %s %s. Use a new blank chip.'%tuple(d.split(os.sep)[-3:-1])
+    uid=next((l.split()[1] for l in JOB['lines'] if re.fullmatch('tag [0-9A-F]{8}',l)),None)
+    if last.startswith('STOP: ') and uid and uid!=reuse and (t:=tag(uid)):  # a finished chip looks like the wrong kind of chip, so name it instead
+        held=uid; last='STOP: This chip already holds %s %s.'%(t[0]['type'],t[0]['name'])
     with LOCK:
-        if last.startswith('PASS') or last.startswith('ALREADY') and sp['unfinished']: sp['sides']+=1; sp['unfinished']=False; res='PASS'
+        if last.startswith('PASS') or last.startswith('ALREADY') and sp['unfinished']: sp['sides']+=1; sp['unfinished']=False; sp.pop('reuse',None); res='PASS'
         elif last.startswith('ALREADY'): res='ALREADY'
         else:
             res=last or 'STOP: writer gave no output'
             if last.startswith('NOT FINISHED'): sp['unfinished']=True
         if not sp['sides'] and not sp['unfinished']: SPOOLS.remove(sp)
-        save(); JOB.update(running=False,result=res)
+        save(); JOB.update(running=False,result=res,held=held)
 class S(BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def send(self,code,body,ct='application/json'):
@@ -94,14 +106,16 @@ class S(BaseHTTPRequestHandler):
             with LOCK:
                 if self.path!='/write': return self.send(404,{})
                 if JOB['running']: return self.send(409,dict(error='Already writing'))
+                reuse=q.get('reuse')
+                if reuse is not None and not (isinstance(reuse,str) and tag(reuse)): raise ValueError
                 if 'spool' in q: sp=next(s for s in SPOOLS if s['id']==q['spool'])
                 else:
                     i=q['color']; assert isinstance(i,int) and 0<=i<len(CAT)
                     c=CAT[i]; used={s['uid'] for s in SPOOLS}; free=[d for d in c['dirs'] if os.path.basename(d) not in used]
                     if not free: return self.send(409,dict(error='Every tag for this color is already used. Add a side to an existing spool instead.'))
                     sp=dict(id=time.time_ns()//1000000,dir=free[0],uid=os.path.basename(free[0]),type=c['type'],name=c['name'],hex=c['hex'],hex2=c['hex2'],sides=0,unfinished=False); SPOOLS.append(sp)
-                JOB.update(running=True,lines=[],result='',spool=sp['id']); save()
-            threading.Thread(target=work,args=(sp,)).start(); self.send(200,dict(spool=sp['id']))
+                JOB.update(running=True,lines=[],result='',held=None,spool=sp['id']); save()
+            threading.Thread(target=work,args=(sp,reuse)).start(); self.send(200,dict(spool=sp['id']))
         except (ValueError,KeyError,StopIteration,AssertionError,TypeError,AttributeError): self.send(400,dict(error='Bad request'))
 if __name__=='__main__':
     url=f'http://127.0.0.1:{PORT}'

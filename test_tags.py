@@ -8,7 +8,9 @@ for q in sys.argv[2].split('; '):
     if random.random()<c['drop']: print("[#] Can't select card"); continue
     m=c['m']; U=m[0][:8]
     if 'reader' in q: print('[+]  UID: '+' '.join(U[i:i+2] for i in (0,2,4,6))+' ')
-    elif 'info' in q: print('[+] Magic capabilities... Gen 2 / CUID')
+    elif 'info' in q:
+            k=re.search(r'-k (\\w+)',q); k=k[1] if k else F  # like a real chip: a locked one does not say it is rewritable
+            print('[+] Magic capabilities... Gen 2 / CUID' if c['cuid'] and k==m[3][:12] and m[3][12:20]!='87878769' else '[=] <n/a>')
     else:
         b=int(re.search(r'--blk (\\d+)',q)[1]); k=re.search(r'-k (\\w+)',q)[1]; t=m[b//4*4+3]; isb=' -b ' in q
         if k!=(t[20:] if isb else t[:12]): print('[#] Auth error'); continue
@@ -16,14 +18,15 @@ for q in sys.argv[2].split('; '):
         if 'rdbl' in q:
             h=m[b] if b%4!=3 else '0'*12+t[12:20]+'0'*12
             print('[=]  %d | %s | x'%(b,' '.join(h[i:i+2] for i in range(0,32,2))))
-        elif lock: print('[-] Write ( fail )')
+        elif b%4==3 and lock and isb: m[b]=t[:12]+re.search(r'-d (\\w+)',q)[1].upper()[12:20]+t[20:]; print('[+] Write ( ok )')  # key B may change the access bits only
+        elif lock or isb or (b==0 and not c['cuid']): print('[-] Write ( fail )')
         else: m[b]=re.search(r'-d (\\w+)',q)[1].upper(); print('[+] Write ( ok )')
 json.dump(c,open(p,'w'))
 '''); os.chmod(T+'/pm3',0o755)
-def chip(uid='11223344',drop=.15):
+def chip(uid='11223344',drop=.15,cuid=True):
     m=['0'*32]*64; b=bytes.fromhex(uid); m[0]=(uid+'%02x'%(b[0]^b[1]^b[2]^b[3])+'080400'+'0'*16).upper()
     for s in range(16): m[s*4+3]='F'*12+'FF078069'+'F'*12
-    json.dump(dict(m=m,drop=drop),open(CH,'w'))
+    json.dump(dict(m=m,drop=drop,cuid=cuid),open(CH,'w'))
 def test_pin():  # the access code is only ever saved for the printer that was pinned
     import app,base64
     saved=[]; pem=lambda b:'-----BEGIN CERTIFICATE-----\n'+base64.b64encode(b).decode()+'\n-----END CERTIFICATE-----\n'
@@ -62,6 +65,22 @@ try:
     s=run({'color':i}); assert 'already holds PLA Basic Beige' in s['job']['result'] and len(s['spools'])==1,s           # never overwrite a finished chip
     chip('55667788'); s=run({'spool':a['id']}); assert s['spools'][0]['sides']==2; assert ''.join(json.load(open(CH))['m'])==dump
     chip('99AABBCC'); s=run({'color':i}); assert s['spools'][0]['uid']!=a['uid']                       # new spool, new ID
+    # reuse: a finished Beige chip becomes another filament, and Beige loses one chip
+    mem=lambda:''.join(json.load(open(CH))['m']); full=lambda s:open(f"{s['dir']}/hf-mf-{s['uid']}-dump.bin",'rb').read().hex().upper()
+    def setchip(**k): c=json.load(open(CH)); c.update(k); json.dump(c,open(CH,'w'))
+    def put(s,**k): x=full(s); setchip(m=[x[n:n+32] for n in range(0,2048,32)],**k)
+    get=lambda s,id:next((p for p in s['spools'] if p['id']==id),None)
+    g=next(n for n,c in enumerate(cat) if c['name']=='Black' and c['type']=='ASA')
+    put(a); s=run({'color':g}); assert s['job']['held']==a['uid'] and 'already holds PLA Basic Beige' in s['job']['result'] and mem()==full(a) and len(s['spools'])==2,s
+    s=run({'color':g,'reuse':a['uid']}); assert s['job']['result']=='PASS',s; n=s['spools'][0]
+    assert n['type']=='ASA' and n['sides']==1 and 'reuse' not in n and get(s,a['id'])['sides']==1 and mem()==full(n),s
+    put(a,cuid=False); s=run({'spool':n['id'],'reuse':a['uid']})                                       # a real Bambu tag is put back as it was
+    assert 'left as it was' in s['job']['result'] and mem()==full(a) and get(s,a['id'])['sides']==1 and get(s,n['id'])['sides']==1,s
+    put(a,cuid=True); c=json.load(open(CH)); f=c['m'][7]                                                # interrupted: some sectors blank, one open, the rest still locked
+    for q in (0,2,5): c['m'][q*4+3]='F'*12+'FF078069'+'F'*12
+    c['m'][7]=f[:12]+'FF078069'+f[20:]; json.dump(c,open(CH,'w'))
+    s=run({'spool':n['id'],'reuse':a['uid']}); assert s['job']['result']=='PASS' and mem()==full(n) and get(s,n['id'])['sides']==2 and not get(s,a['id']),s  # Beige has no chips left
+    assert req('/write',{'color':g,'reuse':'../../x'})[0]==400 and req('/write',{'color':g,'reuse':5})[0]==400
     chip(drop=1); s=run({'color':i}); assert 'no chip' in s['job']['result'] and len(s['spools'])==2
     assert req('/write',{'color':i},Origin='http://evil.example')[0]==403 and req('/catalog',Host='evil.example')[0]==403 and req('/write',{'color':99999})[0]==400
     for bad in ({'ip':'8.8.8.8','serial':'A'*15,'code':'12345678'},{'ip':'192.168.1.9','serial':'A'*15,'code':'1234 -x y'},{'ip':5}): assert req('/printer',bad)[0]==400
