@@ -27,18 +27,21 @@ def ams():
     except (OSError,subprocess.TimeoutExpired) as e: return dict(error=f'Could not check the printer: {type(e).__name__}')
     if p.returncode: return dict(error=(p.stderr.strip().splitlines() or ['Printer check failed'])[-1])
     return dict(slots=json.loads(p.stdout.splitlines()[-1]))
+class WrongPrinter(Exception): pass
 def printer(q):
     ip=str(ipaddress.IPv4Address(q['ip'].strip())); sn=q['serial'].strip().upper(); code=q['code'].strip()
     if not ipaddress.ip_address(ip).is_private or not re.fullmatch('[A-Z0-9]{10,20}',sn) or not re.fullmatch('[A-Za-z0-9]{8}',code): raise ValueError
     try: old=json.load(open(CFG+'/printer.json'))
     except FileNotFoundError: old=None
-    cert=None
-    if old!=dict(ip=ip,serial=sn) or not os.path.exists(CFG+'/p1s_cert.pem'): cert=ssl.get_server_certificate((ip,8883),timeout=6)  # trusted on first use, pinned after
+    # Trusted on first use, then pinned: a new address must still be the same printer before the code is saved for it.
+    cert=ssl.get_server_certificate((ip,8883),timeout=6); der=ssl.PEM_cert_to_DER_cert(cert); pin=CFG+'/p1s_cert.pem'
+    if sn.encode() not in der: raise WrongPrinter('The device at that address is not the printer with this serial number. Check both. Nothing was saved.')
+    if old and old['serial']==sn and os.path.exists(pin) and ssl.PEM_cert_to_DER_cert(open(pin).read())!=der:
+        raise WrongPrinter('This printer has a different security certificate than before, so nothing was saved. Only if you reset or repaired it yourself: delete ~/.config/p1s/p1s_cert.pem and connect again.')
     k=subprocess.run(['security','-i'],input=f'add-generic-password -U -a bblp -s bambu-p1s-access-code -w {code}\n',capture_output=True,text=True)
     if k.returncode: raise OSError
-    if cert:
-        os.makedirs(CFG,mode=0o700,exist_ok=True); open(CFG+'/p1s_cert.pem','w').write(cert)
-        with open(os.open(CFG+'/printer.json',os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600),'w') as f: json.dump(dict(ip=ip,serial=sn),f)
+    os.makedirs(CFG,mode=0o700,exist_ok=True); open(pin,'w').write(cert)
+    with open(os.open(CFG+'/printer.json',os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600),'w') as f: json.dump(dict(ip=ip,serial=sn),f)
 CAT=load(); LOCK=threading.Lock(); JOB=dict(running=False,lines=[],result='',spool=None)
 try: SPOOLS=json.load(open(STATE))
 except FileNotFoundError: SPOOLS=[]
@@ -83,6 +86,7 @@ class S(BaseHTTPRequestHandler):
             q=json.loads(self.rfile.read(min(int(self.headers.get('Content-Length',0)),4096)))
             if self.path=='/printer':
                 try: printer(q); return self.send(200,{})
+                except WrongPrinter as e: return self.send(409,dict(error=str(e)))
                 except OSError: return self.send(502,dict(error='Could not reach the printer at that address, or save the code.'))
             with LOCK:
                 if self.path!='/write': return self.send(404,{})

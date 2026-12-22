@@ -24,6 +24,23 @@ def chip(uid='11223344',drop=.15):
     m=['0'*32]*64; b=bytes.fromhex(uid); m[0]=(uid+'%02x'%(b[0]^b[1]^b[2]^b[3])+'080400'+'0'*16).upper()
     for s in range(16): m[s*4+3]='F'*12+'FF078069'+'F'*12
     json.dump(dict(m=m,drop=drop),open(CH,'w'))
+def test_pin():  # the access code is only ever saved for the printer that was pinned
+    import app,base64
+    saved=[]; pem=lambda b:'-----BEGIN CERTIFICATE-----\n'+base64.b64encode(b).decode()+'\n-----END CERTIFICATE-----\n'
+    app.CFG=T+'/cfg'; app.subprocess=type('X',(),dict(run=staticmethod(lambda *a,**k:(saved.append(1),type('R',(),dict(returncode=0)))[1])))
+    A,B='A'*15,'B'*15; real=app.ssl.get_server_certificate; live={}; app.ssl.get_server_certificate=lambda a,timeout:pem(live['c'])
+    def go(ip,sn,c):
+        live['c']=c; n=len(saved)
+        try: app.printer(dict(ip=ip,serial=sn,code='12345678'))
+        except app.WrongPrinter: assert len(saved)==n; return False
+        return json.load(open(T+'/cfg/printer.json'))==dict(ip=ip,serial=sn)
+    assert not go('192.168.1.9',A,b'someone else')                    # first use: must carry the serial
+    assert go('192.168.1.9',A,b'x'+A.encode()) and go('192.168.1.8',A,b'x'+A.encode())  # same printer, new address
+    assert not go('192.168.1.7',A,b'fake'+A.encode())                 # same serial, different certificate
+    assert json.load(open(T+'/cfg/printer.json'))['ip']=='192.168.1.8'
+    assert go('192.168.1.6',B,b'x'+B.encode())                        # a genuinely different printer
+    app.ssl.get_server_certificate=real
+test_pin()
 env=dict(os.environ,PATH=T+':'+os.environ['PATH'],AMS_SIM=CH,AMS_PORT='8738',AMS_STATE=T+'/s.json'); U='http://127.0.0.1:8738'
 def req(path,body=None,**h):
     r=urllib.request.Request(U+path,None if body is None else json.dumps(body).encode(),{'Content-Type':'application/json','Origin':U,**h})
