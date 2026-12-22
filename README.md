@@ -2,7 +2,9 @@
 
 Put RFID tags on third-party filament spools so a Bambu Lab AMS recognizes the filament type and color.
 
-**Start with the guide:** https://volksrat71.github.io/bambu-ams-tag-ui/
+## [Open the step-by-step guide](https://volksrat71.github.io/bambu-ams-tag-ui/)
+
+[![A spool with the chip position marked 16 mm from the hole](docs/preview.png)](https://volksrat71.github.io/bambu-ams-tag-ui/)
 
 It covers what to buy, matches your filament to the closest Bambu color (from a photo if you like), and shows where each chip goes. The app in this repo does the rest on your own computer: it writes the chips and checks that the AMS reads them.
 
@@ -44,7 +46,7 @@ The app only listens on your own computer. Your printer's IP address and serial 
 
 The code is [MIT](LICENSE). Two things in this repo are not covered by it:
 
-- **Spool model** (`docs/spool.bin` and `spool-model/spool.bin`): CC BY-NC 4.0, so credit DesignMeSilly and no commercial use.
+- **Spool model** (`docs/spool.bin`, `spool-model/spool.bin` and the picture in `docs/preview.png`): CC BY-NC 4.0, so credit DesignMeSilly and no commercial use.
 - **Color list** (`docs/catalog.json`): made from the GPL-3.0 tag library, so that project's terms apply.
 
 This is a hobby project. It isn't made or endorsed by Bambu Lab.
