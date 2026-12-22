@@ -59,7 +59,7 @@ try:
     chip(); s=run({'color':i}); assert s['job']['result']=='PASS',s; a=s['spools'][0]; assert a['sides']==1,s
     dump=open(f"{a['dir']}/hf-mf-{a['uid']}-dump.bin",'rb').read().hex().upper(); assert ''.join(json.load(open(CH))['m'])==dump
     s=run({'spool':a['id']}); assert s['job']['result']=='ALREADY' and s['spools'][0]['sides']==1,s   # same chip left on
-    s=run({'color':i}); assert 'already used' in s['job']['result'] and len(s['spools'])==1,s           # never overwrite a finished chip
+    s=run({'color':i}); assert 'already holds PLA Basic Beige' in s['job']['result'] and len(s['spools'])==1,s           # never overwrite a finished chip
     chip('55667788'); s=run({'spool':a['id']}); assert s['spools'][0]['sides']==2; assert ''.join(json.load(open(CH))['m'])==dump
     chip('99AABBCC'); s=run({'color':i}); assert s['spools'][0]['uid']!=a['uid']                       # new spool, new ID
     chip(drop=1); s=run({'color':i}); assert 'no chip' in s['job']['result'] and len(s['spools'])==2

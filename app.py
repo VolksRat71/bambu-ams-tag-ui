@@ -55,6 +55,9 @@ def work(sp):
         for l in p.stdout: last=l.strip() or last; JOB['lines'].append(l.strip())
         p.wait()
     except Exception as e: last=f'STOP: {e}'
+    if last.startswith('STOP: chip is already used'):  # name the filament if this is a known tag
+        uid=next((l.split()[1] for l in JOB['lines'] if re.fullmatch('tag [0-9A-F]{8}',l)),None)
+        for d in glob.glob(f'{H}/library/*/*/*/{uid}'): last='STOP: this chip already holds %s %s. Use a new blank chip.'%tuple(d.split(os.sep)[-3:-1])
     with LOCK:
         if last.startswith('PASS') or last.startswith('ALREADY') and sp['unfinished']: sp['sides']+=1; sp['unfinished']=False; res='PASS'
         elif last.startswith('ALREADY'): res='ALREADY'
